@@ -195,3 +195,11 @@ hl.window_rule({
     match = { class = "Dunst" },
     opacity = "0.6 override",
 })
+hl.window_rule({
+    name  = "little-zen",
+    match = { class = "^(zen)$", initial_title = "^Little Zen$" },
+    float  = true,
+    center = true,
+    fullscreen_state = "0 0",
+    suppress_event   = "maximize",
+})
