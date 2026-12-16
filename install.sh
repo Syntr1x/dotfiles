@@ -130,7 +130,7 @@ for d in waybar rofi; do
 done
 
 echo "Cleaning up..."
-rm -rf "$HOME/hyprconf.syn" "$HOME/tempconf"
+rm -rf "$HOME/tempconf"
 
 if [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
   echo "Running theme selection script..."
