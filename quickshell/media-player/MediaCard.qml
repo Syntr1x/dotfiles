@@ -5,7 +5,7 @@ import Quickshell.Widgets
 
 Item {
     id: root
-    property real uiScale: 1.0
+    property real uiScale: 0.75
     function px(v) { return Math.round(v * uiScale); }
     width: px(410)
     height: px(116)
@@ -139,7 +139,7 @@ Item {
         width: px(22)
         height: px(22)
         radius: px(11)
-        color: closeArea.containsMouse ? Qt.rgba(224, 108, 117, 0.25) : "transparent"
+        color: closeArea.containsMouse ? Qt.alpha("#e06c75", 0.25) : "transparent"
         Text {
             anchors.centerIn: parent
             text: "\u{2715}"

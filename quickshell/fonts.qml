@@ -16,7 +16,9 @@ ShellRoot {
     readonly property FileView accentFile: FileView {
         path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") || "") + "/.config") + "/quickshell/accent.conf"
         watchChanges: true
+        blockLoading: true
         printErrors: false
+        onFileChanged: reload()
     }
 
     readonly property string accent: {
@@ -43,7 +45,7 @@ ShellRoot {
             anchors.fill: parent
             radius: 12
             color: Qt.rgba(16 / 255, 16 / 255, 18 / 255, 0.92)
-            border.color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.35)
+            border.color: Qt.alpha(root.accent, 0.35)
             border.width: 1
 
             Flickable {
@@ -58,7 +60,7 @@ ShellRoot {
                     policy: ScrollBar.AsNeeded
                     contentItem: Rectangle {
                         radius: 3
-                        color: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.55)
+                        color: Qt.alpha(root.accent, 0.55)
                     }
                     background: Rectangle { color: "transparent" }
                 }
@@ -101,7 +103,6 @@ ShellRoot {
                             { fam: "Adwaita Sans",            weight: Font.Normal,   note: "clean system look" },
                             { fam: "JetBrains Mono",          weight: Font.Medium,   note: "mono · ligatures -> => != " },
                             { fam: "JetBrainsMono Nerd Font", weight: Font.Medium,   note: "mono + glyphs: 󰣇 󰍛 󰅐  " },
-                            { fam: "FiraCode Nerd Font",      weight: Font.Medium,   note: "mono + glyphs: 󰣇 󰍛 󰅐  " },
                             { fam: "Adwaita Mono",            weight: Font.Normal,   note: "system mono" },
                             { fam: "Symbols Nerd Font",       weight: Font.Normal,   note: "icon-only:   󰛵  󰂚   " },
                             { fam: "Font Awesome 7 Free",     weight: Font.Black,    note: "icon-only: \uf0f3 \uf015 \uf101" }

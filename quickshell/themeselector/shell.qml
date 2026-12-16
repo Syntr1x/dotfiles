@@ -33,17 +33,12 @@ ShellRoot {
         return l > 0.58 ? "#121214" : "white";
     }
 
-    // Per-output: only external screens on a laptop (internal eDP/LVDS/DSI
-    // panel present) shrink to 0.75; desktops and laptop panels stay at 1.0,
-    // env forces global. Follows win.screen, so unplug/replug picks the
-    // right size live.
+    // Per-output: DP-1 -> 0.75, eDP-1/unknown -> 1.0, env forces global.
+    // Follows win.screen, so unplug/replug picks the right size live.
     function scaleFor(screenName) {
         const v = parseFloat(Quickshell.env("QUICKSHELL_UI_SCALE") || "");
         if (!isNaN(v) && v > 0.4 && v < 2.0) return v;
-        if (/^(eDP|LVDS|DSI)/i.test(String(screenName || ""))) return 1.0;
-        for (let i = 0; i < Quickshell.screens.length; ++i) {
-            if (/^(eDP|LVDS|DSI)/i.test(String(Quickshell.screens[i].name || ""))) return 0.75;
-        }
+        if (screenName === "DP-1") return 0.75;
         return 1.0;
     }
     readonly property string activeScreenName: (win.screen && win.screen.name) || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")
@@ -87,17 +82,18 @@ ShellRoot {
         }
     }
 
+    property string applyError: ""
     Process {
         id: applyProc
         stdout: StdioCollector { onStreamFinished: { if (text.trim() !== "") root.statusMsg = text.trim() } }
-        stderr: StdioCollector { onStreamFinished: { if (text.trim() !== "") root.statusMsg = text.trim() } }
+        stderr: StdioCollector { onStreamFinished: { if (text.trim() !== "") root.applyError = text.trim() } }
         onExited: code => {
             root.isApplying = false
             if (code === 0) {
                 root.currentIdx = root.applyingIdx
                 root.statusMsg = "✓ Applied " + root.themeNames[root.applyingIdx]
             } else {
-                root.statusMsg = "✗ Failed (code " + code + ")"
+                root.statusMsg = root.applyError !== "" ? "✗ " + root.applyError : "✗ Failed (code " + code + ")"
             }
         }
     }
@@ -105,6 +101,7 @@ ShellRoot {
     function applyTheme(idx) {
         if (idx < 0 || idx >= root.themes.length || root.isApplying) return
         root.applyingIdx = idx
+        root.applyError = ""
         root.isApplying = true
         root.statusMsg = "Applying " + root.themeNames[idx] + "…"
         applyProc.command = ["bash", root.applyScript, String(idx)]
@@ -184,8 +181,8 @@ ShellRoot {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     columns: 4
-                    rowSpacing: 12
-                    columnSpacing: 12
+                    rowSpacing: root.px(12)
+                    columnSpacing: root.px(12)
 
                     Repeater {
                         model: root.themes.length
@@ -265,7 +262,7 @@ ShellRoot {
                                 RowLayout {
                                     Layout.alignment: Qt.AlignHCenter; spacing: root.px(6)
                                     Rectangle { width: root.px(10); height: root.px(10); radius: root.px(5); color: root.accentColors[index]; border.color:"#00000066"; border.width:1 }
-                                    Text { text: root.accentColors[index]; color:"#6a6a70"; font.pixelSize:9; font.family: "Inter" }
+                                    Text { text: root.accentColors[index]; color:"#6a6a70"; font.pixelSize: root.px(9); font.family: "Inter" }
                                 }
                             }
 
@@ -284,15 +281,15 @@ ShellRoot {
                         Layout.fillWidth: true; height: root.px(42); radius: root.px(10); color: root.footerBg; border.color: root.subtleBorder; border.width: 1
                         Behavior on color { ColorAnimation { duration: 300 } }
                         Behavior on border.color { ColorAnimation { duration: 300 } }
-                        RowLayout { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: root.px(8)
-                            Text { text: "↩ Esc to close  •  ⏎ to apply  •  Double-click card to apply"; color:"#6a6a70"; font.pixelSize:10; font.family: "Inter"; elide: Text.ElideRight; Layout.fillWidth:true }
+                        RowLayout { anchors.fill: parent; anchors.leftMargin: root.px(12); anchors.rightMargin: root.px(12); spacing: root.px(8)
+                            Text { text: "↩ Esc to close  •  ⏎ to apply  •  Double-click card to apply"; color:"#6a6a70"; font.pixelSize: root.px(10); font.family: "Inter"; elide: Text.ElideRight; Layout.fillWidth:true }
                         }
                     }
                     // Close stays enabled during apply so a slow apply.sh cannot trap the window.
                     Rectangle {
                         width: root.px(140); height: root.px(42); radius: root.px(10); color: close2Ma.containsMouse ? root.closeBtnBgHover : root.closeBtnBg; border.color: root.subtleBorder; border.width:1
                         Behavior on color { ColorAnimation { duration: 200 } }
-                        Text { anchors.centerIn: parent; text: "Close"; color:"#a0a0a8"; font.pixelSize:13; font.family: "Inter"; font.bold:true }
+                        Text { anchors.centerIn: parent; text: "Close"; color:"#a0a0a8"; font.pixelSize: root.px(13); font.family: "Inter"; font.bold:true }
                         MouseArea { id: close2Ma; anchors.fill: parent; hoverEnabled:true; cursorShape: Qt.PointingHandCursor; onClicked: quitApp() }
                     }
                     Rectangle {
@@ -301,9 +298,9 @@ ShellRoot {
                         opacity: root.selectedIdx<0 || root.isApplying ? 0.6 : 1
                         Behavior on color { ColorAnimation { duration: 250; easing.type: Easing.OutCubic } }
                         Behavior on border.color { ColorAnimation { duration: 250 } }
-                        RowLayout { anchors.centerIn: parent; spacing:6
-                            Text { text: root.isApplying ? "◌" : "✓"; color: root.selectedIdx<0 ? "#6a6a70" : root.accentFg; font.pixelSize:13; font.bold:true }
-                            Text { text: root.isApplying ? "Working…" : "Apply Full Theme"; color: root.selectedIdx<0 ? "#6a6a70" : root.accentFg; font.pixelSize:13; font.family: "Inter"; font.bold:true }
+                        RowLayout { anchors.centerIn: parent; spacing: root.px(6)
+                            Text { text: root.isApplying ? "◌" : "✓"; color: root.selectedIdx<0 ? "#6a6a70" : root.accentFg; font.pixelSize: root.px(13); font.bold:true }
+                            Text { text: root.isApplying ? "Working…" : "Apply Full Theme"; color: root.selectedIdx<0 ? "#6a6a70" : root.accentFg; font.pixelSize: root.px(13); font.family: "Inter"; font.bold:true }
                         }
                         MouseArea {
                             anchors.fill: parent; hoverEnabled:true; cursorShape: root.selectedIdx<0 ? Qt.ArrowCursor : Qt.PointingHandCursor; enabled: root.selectedIdx>=0 && !root.isApplying

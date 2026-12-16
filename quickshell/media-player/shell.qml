@@ -8,19 +8,22 @@ ShellRoot {
 
     Theme { id: theme }
 
-    // Scale down external screens only on laptops (internal eDP/LVDS/DSI
-    // panel present); desktops always 1.0. QUICKSHELL_UI_SCALE overrides.
+    // DP-1 -> 0.75; QUICKSHELL_UI_SCALE overrides.
     function scaleFor(screenName) {
         const v = parseFloat(Quickshell.env("QUICKSHELL_UI_SCALE") || "");
         if (!isNaN(v) && v > 0.4 && v < 2.0) return v;
-        if (/^(eDP|LVDS|DSI)/i.test(String(screenName || ""))) return 1.0;
-        for (let i = 0; i < Quickshell.screens.length; ++i) {
-            if (/^(eDP|LVDS|DSI)/i.test(String(Quickshell.screens[i].name || ""))) return 0.75;
-        }
+        if (screenName === "DP-1") return 0.75;
         return 1.0;
     }
 
+    HyprlandFocusGrab {
+        windows: popupVariants.instances
+        active: true
+        onCleared: Qt.quit()
+    }
+
     Variants {
+        id: popupVariants
         model: Quickshell.screens
         PanelWindow {
             id: win
@@ -40,12 +43,6 @@ ShellRoot {
             implicitHeight: px(130)
 
             mask: Region { item: card }
-
-            HyprlandFocusGrab {
-                windows: [win]
-                active: modelData === Quickshell.screens[0]
-                onCleared: Qt.quit()
-            }
 
             Item {
                 anchors.fill: parent

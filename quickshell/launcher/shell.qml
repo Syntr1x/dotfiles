@@ -138,11 +138,14 @@ ShellRoot {
             return (wordStart ? 60 : 40) - i - name.length * 0.1;
         }
         const id = (e.id || "").toLowerCase();
-        if (id.indexOf(q) >= 0) return 20 - id.indexOf(q);
+        const idIdx = id.indexOf(q);
+        if (idIdx >= 0) return Math.max(1, 20 - idIdx);
         const generic = (e.genericName || "").toLowerCase();
-        if (generic.indexOf(q) >= 0) return 15 - generic.indexOf(q);
+        const genIdx = generic.indexOf(q);
+        if (genIdx >= 0) return Math.max(1, 15 - genIdx);
         const comment = (e.comment || "").toLowerCase();
-        if (comment.indexOf(q) >= 0) return 10 - comment.indexOf(q);
+        const comIdx = comment.indexOf(q);
+        if (comIdx >= 0) return Math.max(1, 10 - comIdx);
         if (e.keywords) {
             for (const keyword of e.keywords) {
                 if ((keyword || "").toLowerCase().indexOf(q) >= 0) return 5;

@@ -29,10 +29,8 @@ name="${theme_names[$idx]}"
 wp="${wallpapers[$idx]}"
 color="${accent_colors[$idx]}"
 
-# Escape every ERE metacharacter so names and paths round-trip
-# through grep -E and sed -E unharmed. "&" is not an ERE metachar,
-# but it must be quoted: sed expands it in the replacement.
-sed_escape() { printf '%s' "$1" | sed -e 's#[][\\/.^$+?(){}|*&-]#\\&#g'; }
+sed_ere_escape() { printf '%s' "$1" | sed -e 's#[][\\/.^$+?(){}|*-]#\\&#g'; }
+sed_repl_escape() { printf '%s' "$1" | sed -e 's#[\\&|]#\\&#g'; }
 
 # Accent first so the bar follows live even if a later step fails.
 # Write via temp + mv: an in-place truncate would let the bar's FileView
@@ -45,11 +43,12 @@ mv -f "$accent_tmp" "$accent_cfg"
 
 # Comment the active line, normalise the list, then uncomment the theme (or append it).
 if [[ -f $theme_cfg ]]; then
-    esc=$(sed_escape "$theme")
+    esc_pat=$(sed_ere_escape "$theme")
+    esc_rep=$(sed_repl_escape "$theme")
     sed -i -E 's|^[[:space:]]*theme[[:space:]]*=| #theme = |' "$theme_cfg"
     sed -i -E 's|^[[:space:]]*#[[:space:]]*theme[[:space:]]*=[[:space:]]*|#theme = |' "$theme_cfg"
-    if grep -qE "^#theme = ${esc}[[:space:]]*\$" "$theme_cfg"; then
-        sed -i -E "s|^#theme = ${esc}[[:space:]]*\$|theme = ${esc}|" "$theme_cfg"
+    if grep -qE "^#theme = ${esc_pat}[[:space:]]*\$" "$theme_cfg"; then
+        sed -i -E "s|^#theme = ${esc_pat}[[:space:]]*\$|theme = ${esc_rep}|" "$theme_cfg"
     else
         printf 'theme = %s\n' "$theme" >> "$theme_cfg"
     fi
@@ -61,7 +60,7 @@ fi
 # monitors); a fresh stub is only written when no path line exists at all.
 mkdir -p "${wallpaper_cfg%/*}"
 if [[ -f $wallpaper_cfg ]] && grep -qE '^[[:space:]]*path[[:space:]]*=' "$wallpaper_cfg"; then
-    esc_path=$(sed_escape "$wallpaper_dir/$wp")
+    esc_path=$(sed_repl_escape "$wallpaper_dir/$wp")
     sed -i -E "s|^[[:space:]]*path[[:space:]]*=.*\$|    path = $esc_path|" "$wallpaper_cfg"
 else
     tmp=$(mktemp)
@@ -88,7 +87,7 @@ fi
 
 # Best effort: usually root-owned.
 if [[ -f $sddm_cfg && -w $sddm_cfg ]]; then
-    esc_wp=$(sed_escape "$wp")
+    esc_wp=$(sed_repl_escape "$wp")
     sed -i -E "s|^background[[:space:]]*=[[:space:]]*\".*\"|background = \"$esc_wp\"|" "$sddm_cfg"
 fi
 

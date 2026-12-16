@@ -44,20 +44,29 @@ QtObject {
     readonly property color textSub: "#a0a0a0"
     readonly property color red: "#e06c75"
     readonly property int radius: 10
-
+    // Per-output scales: eDP-1 laptop keeps the old 1.0 look,
+    // 32" DP-1 1080p (~70 DPI) gets 0.75. Env QUICKSHELL_UI_SCALE
+    // forces a global value on all outputs (clamped 0.4-2.0).
+    // Quickshell rebuilds per-screen windows on plug/unplug, so this
+    // follows the active display automatically, no restart needed.
     function scaleFor(screenName) {
         const v = parseFloat(Quickshell.env("QUICKSHELL_UI_SCALE") || "");
         if (!isNaN(v) && v > 0.4 && v < 2.0) return v;
-        // Scale down only external screens, and only when the machine itself
-        // is a laptop (has an internal eDP/LVDS/DSI panel). Desktops: 1.0.
-        if (/^(eDP|LVDS|DSI)/i.test(String(screenName || ""))) return 1.0;
-        for (let i = 0; i < Quickshell.screens.length; ++i) {
-            if (/^(eDP|LVDS|DSI)/i.test(String(Quickshell.screens[i].name || ""))) return 0.75;
-        }
+        if (screenName === "DP-1") return 0.75;
         return 1.0;
     }
     readonly property real uiScale: scaleFor("")
     function px(v) { return Math.round(v * uiScale); }
     function pxFor(screenName, v) { return Math.round(v * scaleFor(screenName)); }
+    // NOTE: quickshell/Qt ignores comma-separated font lists in font.family —
+    // the whole string elastic-matches to one fallback font ("FiraCode NF"
+    // resolves to Red Hat Display; use the exact family name).
+    // One font for everything: FiraCode Nerd Font is matched by Qt AND
+    // contains every bar icon codepoint natively, so text and icons render
+    // from a single run — baselines always match, no fallback quirks.
+    // U+E266 is the mem icon in FiraCode Nerd Font; do NOT switch to
+    // U+F0351 — in this font that codepoint renders an unrelated glyph.
+    // (Inter is fine as a text family, but it ships a bogus "ü" glyph at
+    // U+E266, so bar icon codepoints must never ride on it.)
     readonly property string fontFam: "FiraCode Nerd Font"
 }

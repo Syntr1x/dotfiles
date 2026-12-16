@@ -20,24 +20,19 @@ Scope {
     // property of the same name.
     property bool barVisible: true
 
-    // Per-output scale: only external screens on a laptop (internal
-    // eDP/LVDS/DSI panel present) shrink to 0.75; desktops stay at 1.0.
+    // Per-output scale: DP-1 (32" 1080p ~70 DPI) -> 0.75, eDP-1 laptop -> 1.0.
     // Env QUICKSHELL_UI_SCALE forces a global value. Variants rebuild on
     // plug/unplug so each PanelWindow picks up its own screen automatically.
     function scaleFor(screenName) {
+        if (barScope.theme && barScope.theme.scaleFor !== undefined) return barScope.theme.scaleFor(screenName);
         const v = parseFloat(Quickshell.env("QUICKSHELL_UI_SCALE") || "");
         if (!isNaN(v) && v > 0.4 && v < 2.0) return v;
-        if (barScope.theme && barScope.theme.scaleFor !== undefined) return barScope.theme.scaleFor(screenName);
-        if (/^(eDP|LVDS|DSI)/i.test(String(screenName || ""))) return 1.0;
-        for (let i = 0; i < Quickshell.screens.length; ++i) {
-            if (/^(eDP|LVDS|DSI)/i.test(String(Quickshell.screens[i].name || ""))) return 0.75;
-        }
+        if (screenName === "DP-1") return 0.75;
         return 1.0;
     }
     function pxFor(screenName, v) { return Math.round(v * barScope.scaleFor(screenName)); }
     readonly property real uiScale: barScope.scaleFor("")
     function px(v) { return Math.round(v * barScope.uiScale); }
-    readonly property int barHeight: barScope.px(38)
     readonly property string terminal: "ghostty"
 
     readonly property string configDir: {
@@ -185,7 +180,7 @@ Scope {
         // Line 1: active nmcli connection. Line 2: "capacity:status".
         // System batteries only (scope=System): peripheral "Batteries" (e.g. a wireless
         // mouse) must not drive the pill, so towers show none. No scope attr: accept.
-        command: ["bash", "-c", "nmcli -t -f TYPE,STATE,NAME c show --active 2>/dev/null | grep -m1 ':activated' || echo 'none:disconnected:'; b=''; for d in /sys/class/power_supply/*/; do [ \"$(cat \"$d/type\" 2>/dev/null)\" = Battery ] || continue; s=\"$(cat \"$d/scope\" 2>/dev/null)\"; { [ -z \"$s\" ] || [ \"$s\" = System ]; } || continue; b=\"${d%/}\"; break; done; c=$(cat \"$b/capacity\" 2>/dev/null); s=$(cat \"$b/status\" 2>/dev/null); echo \"${c:-}:${s:-}\""]
+        command: ["bash", "-c", "nmcli -t -f TYPE,STATE,NAME c show --active 2>/dev/null | grep -m1 ':activated' || echo 'none:disconnected:'; b=''; for d in /sys/class/power_supply/*/; do [ \"$(cat \"$d/type\" 2>/dev/null)\" = Battery ] || continue; s=\"$(cat \"$d/scope\" 2>/dev/null)\"; { [ -z \"$s\" ] || [ \"$s\" = System ]; } || continue; b=\"${d%/}\"; break; done; if [ -n \"$b\" ]; then c=$(cat \"$b/capacity\" 2>/dev/null); s=$(cat \"$b/status\" 2>/dev/null); fi; echo \"${c:-}:${s:-}\""]
         stdout: StdioCollector { onStreamFinished: barScope._hwSample(text.trim()) }
     }
     Process {
@@ -270,8 +265,7 @@ Scope {
         barScope.batState = (p[1] || "").trim();
     }
     function _volSample(line) {
-        // "[MUTED]" (wpctl) and "Mute: yes" (pactl) both match.
-        const muted = /mute/i.test(line);
+        const muted = /\[MUTED\]|Mute:\s*yes/i.test(line);
         const m = /(\d+)%/.exec(line) || /Volume:\s*([\d.]+)/.exec(line);
         barScope.volPollMuted = muted;
         if (m === null) {
@@ -357,7 +351,7 @@ Scope {
                     // three sections cannot overlap on narrow screens (the
                     // overflow is clipped instead).
                     clip: true
-                    width: Math.max(0, Math.min(implicitWidth, parent.width - leftRow.width - rightRow.width - px(12)))
+                    width: Math.max(0, Math.min(implicitWidth, parent.width - 2 * Math.max(leftRow.width + px(10), rightRow.width + px(10)) - px(12)))
 
                     Rectangle {
                         Layout.preferredHeight: px(30); radius: px(barScope.theme.radius); color: barScope.theme.moduleBg
