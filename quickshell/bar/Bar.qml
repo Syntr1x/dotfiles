@@ -51,6 +51,7 @@ Scope {
     readonly property string icoPause: "\u{f04c}"
     readonly property string icoVol: "\u{f028}"
     readonly property string icoMute: "\u{f026}"
+    readonly property string icoBt: "\u{f294}"
     readonly property string icoWifi: "\u{f1eb}"
     readonly property string icoEth: "\u{f0200}"
     readonly property string icoOffline: "\u{f05aa}"
@@ -91,6 +92,12 @@ Scope {
         return audio === null ? barScope.volPollMuted : audio.muted;
     }
     readonly property string volTxt: barScope.volPct < 0 ? "--%" : barScope.volPct + "%"
+    readonly property bool volBluetooth: {
+        const sink = Pipewire.defaultAudioSink;
+        if (!sink || !sink.ready) return false;
+        const props = sink.properties || {};
+        return props["device.api"] === "bluez5" || (sink.name || "").indexOf("bluez_") === 0;
+    }
 
     function _wpctl(args) {
         Quickshell.execDetached(["wpctl"].concat(args));
@@ -402,9 +409,26 @@ Scope {
 
                     // volume: left = mute toggle, right = mixer, wheel = level
                     Rectangle {
-                        Layout.preferredHeight: px(30); Layout.preferredWidth: px(78); radius: px(barScope.theme.radius)
+                        Layout.preferredHeight: px(30); Layout.preferredWidth: Math.max(px(78), volRow.implicitWidth + px(22)); radius: px(barScope.theme.radius)
                         color: volHover.containsMouse ? barScope.theme.moduleBgHover : barScope.theme.moduleBg
-                        Text { anchors.centerIn: parent; text: (barScope.volMuted ? barScope.icoMute : barScope.icoVol) + " " + barScope.volTxt; color: barScope.volMuted ? barScope.theme.textSub : barScope.theme.textCol; font.family: barScope.theme.fontFam; font.pixelSize: px(12) }
+                        Row {
+                            id: volRow
+                            anchors.centerIn: parent
+                            spacing: px(6)
+                            Text {
+                                visible: barScope.volBluetooth
+                                text: barScope.icoBt
+                                color: barScope.volMuted ? barScope.theme.textSub : barScope.theme.accent
+                                font.family: barScope.theme.fontFam
+                                font.pixelSize: px(12)
+                            }
+                            Text {
+                                text: (barScope.volMuted ? barScope.icoMute : barScope.icoVol) + " " + barScope.volTxt
+                                color: barScope.volMuted ? barScope.theme.textSub : barScope.theme.textCol
+                                font.family: barScope.theme.fontFam
+                                font.pixelSize: px(12)
+                            }
+                        }
                         MouseArea { id: volHover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                             onClicked: mouse => {
