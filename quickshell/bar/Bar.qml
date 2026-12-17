@@ -20,15 +20,26 @@ Scope {
     // property of the same name.
     property bool barVisible: true
 
-    // Per-output scale: DP-1 (32" 1080p ~70 DPI) -> 0.75, eDP-1 laptop -> 1.0.
+    // Per-output scale: only external screens below 1440p on a laptop (internal
+    // eDP/LVDS/DSI panel present) shrink to 0.75; desktops & 1440p+ stay at 1.0.
     // Env QUICKSHELL_UI_SCALE forces a global value. Variants rebuild on
     // plug/unplug so each PanelWindow picks up its own screen automatically.
     function scaleFor(screenName) {
-        if (barScope.theme && barScope.theme.scaleFor !== undefined) return barScope.theme.scaleFor(screenName);
         const v = parseFloat(Quickshell.env("QUICKSHELL_UI_SCALE") || "");
         if (!isNaN(v) && v > 0.4 && v < 2.0) return v;
-        if (screenName === "DP-1") return 0.75;
-        return 1.0;
+        if (barScope.theme && barScope.theme.scaleFor !== undefined) return barScope.theme.scaleFor(screenName);
+        if (!screenName) return 1.0;
+        if (/^(eDP|LVDS|DSI)/i.test(String(screenName))) return 1.0;
+        let hasInternal = false;
+        let targetScreen = null;
+        for (let i = 0; i < Quickshell.screens.length; ++i) {
+            const s = Quickshell.screens[i];
+            if (/^(eDP|LVDS|DSI)/i.test(String(s.name || ""))) hasInternal = true;
+            if (s.name === screenName) targetScreen = s;
+        }
+        if (!hasInternal) return 1.0;
+        if (targetScreen && (targetScreen.width >= 2560 || targetScreen.height >= 1440)) return 1.0;
+        return 0.75;
     }
     function pxFor(screenName, v) { return Math.round(v * barScope.scaleFor(screenName)); }
     readonly property real uiScale: barScope.scaleFor("")

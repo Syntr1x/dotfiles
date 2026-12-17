@@ -42,8 +42,18 @@ QtObject {
     function scaleFor(screenName) {
         const v = parseFloat(Quickshell.env("QUICKSHELL_UI_SCALE") || "");
         if (!isNaN(v) && v > 0.4 && v < 2.0) return v;
-        if (screenName === "DP-1") return 0.75;
-        return 1.0;
+        if (!screenName) return 1.0;
+        if (/^(eDP|LVDS|DSI)/i.test(String(screenName))) return 1.0;
+        let hasInternal = false;
+        let targetScreen = null;
+        for (let i = 0; i < Quickshell.screens.length; ++i) {
+            const s = Quickshell.screens[i];
+            if (/^(eDP|LVDS|DSI)/i.test(String(s.name || ""))) hasInternal = true;
+            if (s.name === screenName) targetScreen = s;
+        }
+        if (!hasInternal) return 1.0;
+        if (targetScreen && (targetScreen.width >= 2560 || targetScreen.height >= 1440)) return 1.0;
+        return 0.75;
     }
     readonly property real uiScale: scaleFor("")
     function px(v) { return Math.round(v * uiScale); }

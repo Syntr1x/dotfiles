@@ -44,16 +44,27 @@ QtObject {
     readonly property color textSub: "#a0a0a0"
     readonly property color red: "#e06c75"
     readonly property int radius: 10
-    // Per-output scales: eDP-1 laptop keeps the old 1.0 look,
-    // 32" DP-1 1080p (~70 DPI) gets 0.75. Env QUICKSHELL_UI_SCALE
-    // forces a global value on all outputs (clamped 0.4-2.0).
+    // Per-output scales: internal laptop panels (eDP/LVDS/DSI), desktops
+    // (no internal panel), and 1440p+ monitors stay at 1.0; only external
+    // screens below 1440p on a laptop (e.g. 32" 1080p ~70 DPI) get 0.75.
+    // Env QUICKSHELL_UI_SCALE forces a global value on all outputs (clamped 0.4-2.0).
     // Quickshell rebuilds per-screen windows on plug/unplug, so this
     // follows the active display automatically, no restart needed.
     function scaleFor(screenName) {
         const v = parseFloat(Quickshell.env("QUICKSHELL_UI_SCALE") || "");
         if (!isNaN(v) && v > 0.4 && v < 2.0) return v;
-        if (screenName === "DP-1") return 0.75;
-        return 1.0;
+        if (!screenName) return 1.0;
+        if (/^(eDP|LVDS|DSI)/i.test(String(screenName))) return 1.0;
+        let hasInternal = false;
+        let targetScreen = null;
+        for (let i = 0; i < Quickshell.screens.length; ++i) {
+            const s = Quickshell.screens[i];
+            if (/^(eDP|LVDS|DSI)/i.test(String(s.name || ""))) hasInternal = true;
+            if (s.name === screenName) targetScreen = s;
+        }
+        if (!hasInternal) return 1.0;
+        if (targetScreen && (targetScreen.width >= 2560 || targetScreen.height >= 1440)) return 1.0;
+        return 0.75;
     }
     readonly property real uiScale: scaleFor("")
     function px(v) { return Math.round(v * uiScale); }

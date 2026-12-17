@@ -33,13 +33,25 @@ ShellRoot {
         return l > 0.58 ? "#121214" : "white";
     }
 
-    // Per-output: DP-1 -> 0.75, eDP-1/unknown -> 1.0, env forces global.
-    // Follows win.screen, so unplug/replug picks the right size live.
+    // Per-output: only external screens below 1440p on a laptop (internal eDP/LVDS/DSI
+    // panel present) shrink to 0.75; desktops, laptop panels & 1440p+ stay 1.0,
+    // env forces global. Follows win.screen, so unplug/replug picks the
+    // right size live.
     function scaleFor(screenName) {
         const v = parseFloat(Quickshell.env("QUICKSHELL_UI_SCALE") || "");
         if (!isNaN(v) && v > 0.4 && v < 2.0) return v;
-        if (screenName === "DP-1") return 0.75;
-        return 1.0;
+        if (!screenName) return 1.0;
+        if (/^(eDP|LVDS|DSI)/i.test(String(screenName))) return 1.0;
+        let hasInternal = false;
+        let targetScreen = null;
+        for (let i = 0; i < Quickshell.screens.length; ++i) {
+            const s = Quickshell.screens[i];
+            if (/^(eDP|LVDS|DSI)/i.test(String(s.name || ""))) hasInternal = true;
+            if (s.name === screenName) targetScreen = s;
+        }
+        if (!hasInternal) return 1.0;
+        if (targetScreen && (targetScreen.width >= 2560 || targetScreen.height >= 1440)) return 1.0;
+        return 0.75;
     }
     readonly property string activeScreenName: (win.screen && win.screen.name) || (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")
     readonly property real uiScale: scaleFor(activeScreenName)
