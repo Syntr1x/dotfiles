@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
+import Quickshell.Widgets
 import QtQuick
 import QtQuick.Layouts
 
@@ -16,27 +17,38 @@ ShellRoot {
 
     property int selectedIdx: -1
     property int currentIdx: -1
-    property string statusMsg: "Select a theme"
+    property string statusMsg: ""
     property bool isApplying: false
-    // Reported on completion; may differ from selectedIdx if it moved mid-apply.
     property int applyingIdx: -1
+
+    readonly property string fontFam: "Inter"
+    readonly property int gridCols: 4
+
     property string accentColor: {
         let idx = root.selectedIdx >= 0 ? root.selectedIdx : root.currentIdx;
         if (idx >= 0 && idx < root.accentColors.length) return root.accentColors[idx];
-        return "#7aa2f7";
+        return "#fed79d";
     }
     property string accentFg: {
         let c = root.accentColor;
         if (!c || c.length < 7) return "white";
-        let r = parseInt(c.slice(1,3),16)/255, g = parseInt(c.slice(3,5),16)/255, b = parseInt(c.slice(5,7),16)/255;
-        let l = 0.2126*r + 0.7152*g + 0.0722*b; // relative luminance
-        return l > 0.58 ? "#121214" : "white";
+        let r = parseInt(c.slice(1, 3), 16) / 255;
+        let g = parseInt(c.slice(3, 5), 16) / 255;
+        let b = parseInt(c.slice(5, 7), 16) / 255;
+        let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        return l > 0.58 ? "#171717" : "#ffffff";
     }
 
-    // Per-output: only external screens below 1440p on a laptop (internal eDP/LVDS/DSI
-    // panel present) shrink to 0.75; desktops, laptop panels & 1440p+ stay 1.0,
-    // env forces global. Follows win.screen, so unplug/replug picks the
-    // right size live.
+    function contrastFg(hex) {
+        if (!hex || hex.length < 7) return "#ffffff";
+        let r = parseInt(hex.slice(1, 3), 16) / 255;
+        let g = parseInt(hex.slice(3, 5), 16) / 255;
+        let b = parseInt(hex.slice(5, 7), 16) / 255;
+        let l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        return l > 0.58 ? "#171717" : "#ffffff";
+    }
+
+    // Per-output scaling matching media-player
     function scaleFor(screenName) {
         const v = parseFloat(Quickshell.env("QUICKSHELL_UI_SCALE") || "");
         if (!isNaN(v) && v > 0.4 && v < 2.0) return v;
@@ -57,39 +69,34 @@ ShellRoot {
     readonly property real uiScale: scaleFor(activeScreenName)
     function px(v) { return Math.round(v * uiScale); }
 
-    property color windowBg: Qt.tint("#1a1a1e", Qt.alpha(root.accentColor, 0.30))
-    property color cardBg: Qt.tint("#23232a", Qt.alpha(root.accentColor, 0.18))
-    property color cardSelectedBg: Qt.tint("#2e2a36", Qt.alpha(root.accentColor, 0.32))
-    property color footerBg: Qt.tint("#24242a", Qt.alpha(root.accentColor, 0.20))
-    property color closeBtnBg: Qt.tint("#23232a", Qt.alpha(root.accentColor, 0.14))
-    property color closeBtnBgHover: Qt.tint("#2e2e36", Qt.alpha(root.accentColor, 0.26))
-    property color subtleBorder: Qt.tint("#2e2e36", Qt.alpha(root.accentColor, 0.28))
-    property color toggleOffBg: Qt.tint("#3a3a42", Qt.alpha(root.accentColor, 0.12))
-    property color toggleOffBorder: Qt.tint("#4a4a52", Qt.alpha(root.accentColor, 0.18))
-    property color mediaPlaceholderBg: Qt.tint("#121214", Qt.alpha(root.accentColor, 0.14))
-    property string wallpaperDir: Quickshell.shellPath("../../hypr/Wallpapers")
-    property string wallpaperFallbackDir: {
+    readonly property string xdgConfig: {
         let xdg = Quickshell.env("XDG_CONFIG_HOME");
         if (!xdg || xdg === "null" || xdg === "") xdg = (Quickshell.env("HOME") || "") + "/.config";
-        return xdg + "/hypr/Wallpapers";
+        return xdg;
     }
+    property string wallpaperDir: Quickshell.shellPath("../../hypr/Wallpapers")
+    property string wallpaperFallbackDir: xdgConfig + "/hypr/Wallpapers"
     property string applyScript: Quickshell.shellPath("apply.sh")
-    property string ghosttyConfig: {
-        let xdg = Quickshell.env("XDG_CONFIG_HOME");
-        return (xdg || (Quickshell.env("HOME") || "") + "/.config") + "/ghostty/config";
-    }
+    property string ghosttyConfig: xdgConfig + "/ghostty/config"
 
-    // Quote the path: spaces in $HOME/XDG must not split it.
     function shellQuote(s) { return "'" + String(s).replace(/'/g, "'\\''") + "'"; }
+
     Process {
         id: detectProc
-        command: ["bash","-c","grep -E '^[[:space:]]*theme[[:space:]]*=' " + root.shellQuote(root.ghosttyConfig) + " | tail -n1 | cut -d= -f2- | xargs"]
+        command: ["bash", "-c", "grep -E '^[[:space:]]*theme[[:space:]]*=' " + root.shellQuote(root.ghosttyConfig) + " | tail -n1 | cut -d= -f2- | xargs"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
-                let cur = text.trim()
-                for (let i=0;i<root.themes.length;i++) if (root.themes[i]===cur){ root.currentIdx=i; root.selectedIdx=i; root.statusMsg = "Current: " + root.themeNames[i] + " ("+cur+")"; break }
-                if (root.currentIdx==-1 && cur!=="") root.statusMsg = "Current: " + cur + " (custom)"
+                let cur = text.trim();
+                for (let i = 0; i < root.themes.length; i++) {
+                    if (root.themes[i] === cur) {
+                        root.currentIdx = i;
+                        root.selectedIdx = i;
+                        root.statusMsg = root.themeNames[i];
+                        return;
+                    }
+                }
+                if (cur !== "") root.statusMsg = cur;
             }
         }
     }
@@ -97,226 +104,372 @@ ShellRoot {
     property string applyError: ""
     Process {
         id: applyProc
-        stdout: StdioCollector { onStreamFinished: { if (text.trim() !== "") root.statusMsg = text.trim() } }
-        stderr: StdioCollector { onStreamFinished: { if (text.trim() !== "") root.applyError = text.trim() } }
+        stdout: StdioCollector { onStreamFinished: { if (text.trim() !== "") root.statusMsg = text.trim(); } }
+        stderr: StdioCollector { onStreamFinished: { if (text.trim() !== "") root.applyError = text.trim(); } }
         onExited: code => {
-            root.isApplying = false
+            root.isApplying = false;
             if (code === 0) {
-                root.currentIdx = root.applyingIdx
-                root.statusMsg = "✓ Applied " + root.themeNames[root.applyingIdx]
+                root.currentIdx = root.applyingIdx;
+                root.statusMsg = "✓ Applied " + root.themeNames[root.applyingIdx];
             } else {
-                root.statusMsg = root.applyError !== "" ? "✗ " + root.applyError : "✗ Failed (code " + code + ")"
+                root.statusMsg = root.applyError !== "" ? "✗ " + root.applyError : "✗ Failed (" + code + ")";
             }
         }
     }
 
     function applyTheme(idx) {
-        if (idx < 0 || idx >= root.themes.length || root.isApplying) return
-        root.applyingIdx = idx
-        root.applyError = ""
-        root.isApplying = true
-        root.statusMsg = "Applying " + root.themeNames[idx] + "…"
-        applyProc.command = ["bash", root.applyScript, String(idx)]
-        applyProc.running = true
+        if (idx < 0 || idx >= root.themes.length || root.isApplying) return;
+        root.applyingIdx = idx;
+        root.applyError = "";
+        root.isApplying = true;
+        root.statusMsg = "Applying " + root.themeNames[idx] + "…";
+        applyProc.command = ["bash", root.applyScript, String(idx)];
+        applyProc.running = true;
     }
 
-    function quitApp() {
-        Qt.quit()
+    function moveSelection(delta) {
+        const count = root.themes.length;
+        if (count === 0) return;
+        if (root.selectedIdx < 0) {
+            root.selectedIdx = root.currentIdx >= 0 ? root.currentIdx : 0;
+            return;
+        }
+        let next = root.selectedIdx + delta;
+        if (next < 0) next = 0;
+        if (next >= count) next = count - 1;
+        root.selectedIdx = next;
     }
+
+    function quitApp() { Qt.quit(); }
 
     FloatingWindow {
         id: win
         title: "Theme Selector"
-        implicitWidth: root.px(1080)
-        implicitHeight: root.px(760)
+        implicitWidth: root.px(880)
+        implicitHeight: root.px(560)
         color: "transparent"
-        minimumSize: Qt.size(root.px(900), root.px(600))
+        minimumSize: Qt.size(root.px(700), root.px(440))
 
         HyprlandFocusGrab {
             id: grab
             windows: [win]
             active: true
-            onCleared: quitApp()
+            onCleared: root.quitApp()
         }
 
         Item {
             anchors.fill: parent
             focus: true
-            Keys.onPressed: (e) => {
-                if (e.key===Qt.Key_Escape) { quitApp(); e.accepted=true }
-                else if (e.key===Qt.Key_Return || e.key===Qt.Key_Enter) { if(root.selectedIdx>=0) applyTheme(root.selectedIdx); e.accepted=true }
+            Keys.onPressed: e => {
+                if (e.key === Qt.Key_Escape) {
+                    root.quitApp();
+                    e.accepted = true;
+                } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+                    if (root.selectedIdx >= 0) root.applyTheme(root.selectedIdx);
+                    e.accepted = true;
+                } else if (e.key === Qt.Key_Left) {
+                    root.moveSelection(-1);
+                    e.accepted = true;
+                } else if (e.key === Qt.Key_Right) {
+                    root.moveSelection(1);
+                    e.accepted = true;
+                } else if (e.key === Qt.Key_Up) {
+                    root.moveSelection(-root.gridCols);
+                    e.accepted = true;
+                } else if (e.key === Qt.Key_Down) {
+                    root.moveSelection(root.gridCols);
+                    e.accepted = true;
+                }
             }
         }
 
+        // Main card matching MediaCard.qml aesthetic
         Rectangle {
             anchors.fill: parent
-            color: root.windowBg
             radius: root.px(16)
-            border.color: Qt.alpha(root.accentColor, 0.55)
-            border.width: 1
-            Behavior on color { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
-            Behavior on border.color { ColorAnimation { duration: 300 } }
+            color: Qt.rgba(0.09, 0.09, 0.09, 0.88)
+            border.color: root.accentColor
+            border.width: Math.max(1, root.px(2))
+            Behavior on border.color { ColorAnimation { duration: 250; easing.type: Easing.OutCubic } }
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: root.px(18)
-                spacing: root.px(14)
+                anchors.margins: root.px(16)
+                spacing: root.px(12)
 
+                // Minimal header
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: root.px(12)
-                    ColumnLayout {
-                        spacing: root.px(4)
-                        Text { text: "THEME SELECTOR"; color: root.accentColor; font.pixelSize: root.px(18); font.bold: true; font.family: "Inter"
-                            Behavior on color { ColorAnimation { duration: 250 } } }
-                        Text { text: root.statusMsg; color: root.statusMsg.startsWith("✓") ? "#98c379" : root.statusMsg.startsWith("✗") ? "#e06c75" : "#a0a0a8"; font.pixelSize: root.px(12); font.family: "Inter"; elide: Text.ElideRight; Layout.maximumWidth: root.px(760) }
-                    }
-                    Item { Layout.fillWidth: true }
+                    spacing: root.px(10)
+
                     Rectangle {
-                        width: root.px(36); height: root.px(36); radius: root.px(10); color: closeMa.containsMouse ? root.closeBtnBgHover : root.closeBtnBg; border.color: root.subtleBorder; border.width: 1
-                        Behavior on color { ColorAnimation { duration: 200 } }
-                        Behavior on border.color { ColorAnimation { duration: 250 } }
-                        Text { anchors.centerIn: parent; text: "✕"; color: "#a0a0a8"; font.pixelSize: root.px(14) }
-                        MouseArea { id: closeMa; anchors.fill: parent; hoverEnabled:true; cursorShape: Qt.PointingHandCursor; onClicked: quitApp() }
+                        width: root.px(10)
+                        height: root.px(10)
+                        radius: root.px(5)
+                        color: root.accentColor
+                        Behavior on color { ColorAnimation { duration: 250 } }
+                    }
+
+                    Text {
+                        text: "Themes"
+                        font.family: root.fontFam
+                        font.pixelSize: root.px(15)
+                        font.weight: Font.DemiBold
+                        color: "#ffffff"
+                    }
+
+                    Text {
+                        text: root.statusMsg !== "" ? "\u{2022}  " + root.statusMsg : ""
+                        font.family: root.fontFam
+                        font.pixelSize: root.px(12)
+                        color: root.statusMsg.startsWith("✓") ? "#98c379"
+                             : root.statusMsg.startsWith("✗") ? "#e06c75"
+                             : "#a0a0a0"
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+
+                    // Circular close button matching MediaCard.qml
+                    Rectangle {
+                        width: root.px(26)
+                        height: root.px(26)
+                        radius: root.px(13)
+                        color: closeArea.containsMouse ? Qt.alpha("#e06c75", 0.25) : "transparent"
+                        Behavior on color { ColorAnimation { duration: 150 } }
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\u{2715}"
+                            font.family: root.fontFam
+                            font.pixelSize: root.px(12)
+                            color: closeArea.containsMouse ? "#e06c75" : "#a0a0a0"
+                        }
+                        MouseArea {
+                            id: closeArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.quitApp()
+                        }
                     }
                 }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text { text: root.currentIdx>=0 ? "Current: " + root.themeNames[root.currentIdx] : "Current: —"; color: root.accentColor; font.pixelSize: root.px(11); font.family: "Inter"
-                        Behavior on color { ColorAnimation { duration: 250 } } }
-                    Item { Layout.fillWidth: true }
-                    Text { text: root.selectedIdx>=0 ? "Selected: " + root.themeNames[root.selectedIdx] : "Click a card to select"; color: root.selectedIdx>=0 ? "#c0c0c8" : "#6a6a70"; font.pixelSize: root.px(11); font.family: "Inter" }
-                }
-
+                // Minimalist rounded wallpaper grid
                 GridLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    columns: 4
-                    rowSpacing: root.px(12)
-                    columnSpacing: root.px(12)
+                    columns: root.gridCols
+                    rowSpacing: root.px(10)
+                    columnSpacing: root.px(10)
 
                     Repeater {
                         model: root.themes.length
-                        delegate: Rectangle {
+                        delegate: Item {
+                            id: cardItem
                             required property int index
+                            readonly property bool isSelected: root.selectedIdx === index
+                            readonly property bool isCurrent: root.currentIdx === index
+                            readonly property bool isHovered: cardMa.containsMouse
+                            readonly property string cardAccent: root.accentColors[index]
+
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            Layout.preferredHeight: root.px(148)
-                            radius: root.px(14)
-                            color: root.selectedIdx===index ? root.cardSelectedBg : root.cardBg
-                            border.color: root.selectedIdx===index ? root.accentColors[index] : (root.currentIdx===index ? Qt.alpha(root.accentColor, 0.52) : root.subtleBorder)
-                            border.width: root.selectedIdx===index ? 2 : 1
-                            Behavior on color { ColorAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                            Behavior on border.color { ColorAnimation { duration: 250 } }
+                            Layout.preferredHeight: root.px(130)
 
-                            Rectangle {
-                                anchors.fill: parent; radius: root.px(14); color: "transparent"
-                                border.color: root.currentIdx===index && root.selectedIdx!==index ? Qt.alpha(root.accentColor, 0.24) : "transparent"
-                                border.width: 1; visible: root.currentIdx===index && root.selectedIdx!==index
+                            ClippingRectangle {
+                                id: tileClip
+                                anchors.fill: parent
+                                radius: root.px(12)
+                                color: Qt.rgba(1, 1, 1, 0.05)
+
+                                Image {
+                                    id: wpImg
+                                    anchors.fill: parent
+                                    source: "file://" + encodeURI(root.wallpaperDir + "/" + root.wallpapers[cardItem.index])
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    cache: true
+                                    smooth: true
+                                    scale: cardItem.isHovered ? 1.04 : 1.0
+                                    Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                                    onStatusChanged: {
+                                        if (status !== Image.Error) return;
+                                        let fb = "file://" + encodeURI(root.wallpaperFallbackDir + "/" + root.wallpapers[cardItem.index]);
+                                        if (source.toString() !== fb) source = fb;
+                                    }
+                                }
+
+                                Text {
+                                    visible: wpImg.status === Image.Error
+                                    anchors.centerIn: parent
+                                    text: root.wallpapers[cardItem.index]
+                                    color: "#7a7a82"
+                                    font.family: root.fontFam
+                                    font.pixelSize: root.px(10)
+                                }
+
+                                // Soft bottom scrim for crisp title legibility
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: parent.height * 0.52
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.0) }
+                                        GradientStop { position: 1.0; color: Qt.rgba(0.05, 0.05, 0.06, 0.82) }
+                                    }
+                                }
+
+                                // Subtle dark tint when unselected and not hovered
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: Qt.rgba(0, 0, 0, cardItem.isSelected || cardItem.isHovered ? 0.0 : 0.14)
+                                    Behavior on color { ColorAnimation { duration: 180 } }
+                                }
+
+                                // Top-right badges: "Active" pill & selection check
+                                Row {
+                                    anchors.top: parent.top
+                                    anchors.right: parent.right
+                                    anchors.margins: root.px(8)
+                                    spacing: root.px(6)
+
+                                    Rectangle {
+                                        visible: cardItem.isCurrent
+                                        height: root.px(20)
+                                        width: activeLabel.implicitWidth + root.px(14)
+                                        radius: root.px(10)
+                                        color: Qt.rgba(0.09, 0.09, 0.09, 0.78)
+                                        border.color: Qt.rgba(1, 1, 1, 0.18)
+                                        border.width: 1
+                                        Text {
+                                            id: activeLabel
+                                            anchors.centerIn: parent
+                                            text: "Active"
+                                            color: "#ffffff"
+                                            font.family: root.fontFam
+                                            font.pixelSize: root.px(10)
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: cardItem.isSelected
+                                        width: root.px(20)
+                                        height: root.px(20)
+                                        radius: root.px(10)
+                                        color: cardItem.cardAccent
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "\u{2713}"
+                                            color: root.contrastFg(cardItem.cardAccent)
+                                            font.family: root.fontFam
+                                            font.pixelSize: root.px(11)
+                                            font.bold: true
+                                        }
+                                    }
+                                }
+
+                                // Bottom overlay: accent dot + theme name
+                                RowLayout {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.margins: root.px(10)
+                                    spacing: root.px(7)
+
+                                    Rectangle {
+                                        Layout.preferredWidth: root.px(9)
+                                        Layout.preferredHeight: root.px(9)
+                                        radius: root.px(5)
+                                        color: cardItem.cardAccent
+                                        border.color: Qt.rgba(0, 0, 0, 0.4)
+                                        border.width: 1
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: root.themeNames[cardItem.index]
+                                        color: "#ffffff"
+                                        font.family: root.fontFam
+                                        font.pixelSize: root.px(12)
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
+                                }
                             }
 
-                            ColumnLayout {
+                            // Crisp rounded border overlay
+                            Rectangle {
                                 anchors.fill: parent
-                                anchors.margins: root.px(8)
-                                spacing: root.px(6)
-
-                                Rectangle {
-                                    Layout.fillWidth: true; Layout.fillHeight: true
-                                    radius: root.px(10); color: root.mediaPlaceholderBg; clip: true
-                                    Behavior on color { ColorAnimation { duration: 300 } }
-                                    Image {
-                                        id: wpImg
-                                        anchors.fill: parent
-                                        source: "file://" + encodeURI(root.wallpaperDir + "/" + root.wallpapers[index])
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                        cache: true
-                                        // wallpaperDir is config-relative; retry once via the XDG fallback.
-                                        onStatusChanged: {
-                                            if (status !== Image.Error) return
-                                            let fb = "file://" + encodeURI(root.wallpaperFallbackDir + "/" + root.wallpapers[index]);
-                                            if (source.toString() !== fb) source = fb;
-                                            else console.log("Wallpaper missing: " + root.wallpapers[index] + " tried " + root.wallpaperDir + " and " + root.wallpaperFallbackDir);
-                                        }
-                                    }
-                                    Text {
-                                        visible: wpImg.status === Image.Error
-                                        anchors.centerIn: parent
-                                        text: "\u{1f5bc} " + root.wallpapers[index]
-                                        color: "#5a5a66"
-                                        font.pixelSize: root.px(9)
-                                        font.family: "Inter"
-                                    }
-                                    RowLayout {
-                                        anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
-                                        anchors.margins: root.px(6); spacing: root.px(6)
-                                        Rectangle {
-                                            Layout.preferredWidth: root.px(22); Layout.preferredHeight: root.px(22); radius: root.px(11); color: root.accentColors[index]; border.color: "#00000044"; border.width: 1
-                                            Text { anchors.centerIn: parent; text: String(index+1); color: "#121214"; font.pixelSize: root.px(11); font.bold:true }
-                                        }
-                                        Item { Layout.fillWidth: true }
-                                        Rectangle {
-                                            visible: root.currentIdx===index
-                                            width: root.px(44); height: root.px(20); radius: root.px(10); color: root.accentColor
-                                            Text { anchors.centerIn: parent; text: "now"; color: root.accentFg; font.pixelSize: root.px(9); font.bold:true; font.family: "Inter" }
-                                        }
-                                        Rectangle {
-                                            visible: root.selectedIdx===index
-                                            width: root.px(20); height: root.px(20); radius: root.px(10); color: root.accentColors[index]
-                                            Text { anchors.centerIn: parent; text: "✓"; color: "#121214"; font.pixelSize: root.px(11); font.bold:true }
-                                        }
-                                    }
-                                }
-
-                                Text { text: root.themeNames[index]; color: root.selectedIdx===index ? "white" : "#e8e8eb"; font.pixelSize: root.px(13); font.bold: true; font.family: "Inter"; elide: Text.ElideRight; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                                Text { text: root.themes[index] + "  •  " + root.wallpapers[index]; color: "#7a7a82"; font.pixelSize: root.px(9); font.family: "Inter"; elide: Text.ElideRight; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                                RowLayout {
-                                    Layout.alignment: Qt.AlignHCenter; spacing: root.px(6)
-                                    Rectangle { width: root.px(10); height: root.px(10); radius: root.px(5); color: root.accentColors[index]; border.color:"#00000066"; border.width:1 }
-                                    Text { text: root.accentColors[index]; color:"#6a6a70"; font.pixelSize: root.px(9); font.family: "Inter" }
-                                }
+                                radius: root.px(12)
+                                color: "transparent"
+                                border.color: cardItem.isSelected
+                                    ? cardItem.cardAccent
+                                    : (cardItem.isHovered ? Qt.rgba(1, 1, 1, 0.35) : Qt.rgba(1, 1, 1, 0.08))
+                                border.width: cardItem.isSelected ? Math.max(2, root.px(2)) : 1
+                                Behavior on border.color { ColorAnimation { duration: 180 } }
                             }
 
                             MouseArea {
-                                anchors.fill: parent; hoverEnabled:true; cursorShape: Qt.PointingHandCursor
-                                onClicked: root.selectedIdx = index
-                                onDoubleClicked: applyTheme(index)
+                                id: cardMa
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.selectedIdx = cardItem.index
+                                onDoubleClicked: root.applyTheme(cardItem.index)
                             }
                         }
                     }
                 }
 
+                // Minimal footer row
                 RowLayout {
-                    Layout.fillWidth: true; spacing: root.px(10)
-                    Rectangle {
-                        Layout.fillWidth: true; height: root.px(42); radius: root.px(10); color: root.footerBg; border.color: root.subtleBorder; border.width: 1
-                        Behavior on color { ColorAnimation { duration: 300 } }
-                        Behavior on border.color { ColorAnimation { duration: 300 } }
-                        RowLayout { anchors.fill: parent; anchors.leftMargin: root.px(12); anchors.rightMargin: root.px(12); spacing: root.px(8)
-                            Text { text: "↩ Esc to close  •  ⏎ to apply  •  Double-click card to apply"; color:"#6a6a70"; font.pixelSize: root.px(10); font.family: "Inter"; elide: Text.ElideRight; Layout.fillWidth:true }
-                        }
+                    Layout.fillWidth: true
+                    spacing: root.px(10)
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.selectedIdx >= 0
+                            ? "Selected: " + root.themeNames[root.selectedIdx] + "  \u{2022}  Double-click or Enter to apply"
+                            : "Arrows to browse  \u{2022}  Double-click or Enter to apply"
+                        font.family: root.fontFam
+                        font.pixelSize: root.px(11)
+                        color: "#7a7a82"
+                        elide: Text.ElideRight
                     }
-                    // Close stays enabled during apply so a slow apply.sh cannot trap the window.
+
                     Rectangle {
-                        width: root.px(140); height: root.px(42); radius: root.px(10); color: close2Ma.containsMouse ? root.closeBtnBgHover : root.closeBtnBg; border.color: root.subtleBorder; border.width:1
-                        Behavior on color { ColorAnimation { duration: 200 } }
-                        Text { anchors.centerIn: parent; text: "Close"; color:"#a0a0a8"; font.pixelSize: root.px(13); font.family: "Inter"; font.bold:true }
-                        MouseArea { id: close2Ma; anchors.fill: parent; hoverEnabled:true; cursorShape: Qt.PointingHandCursor; onClicked: quitApp() }
-                    }
-                    Rectangle {
-                        width: root.px(180); height: root.px(42); radius: root.px(10); color: root.selectedIdx<0 || root.isApplying ? root.toggleOffBg : root.accentColor
-                        border.color: root.selectedIdx<0 ? root.toggleOffBorder : root.accentColor; border.width:1
-                        opacity: root.selectedIdx<0 || root.isApplying ? 0.6 : 1
-                        Behavior on color { ColorAnimation { duration: 250; easing.type: Easing.OutCubic } }
-                        Behavior on border.color { ColorAnimation { duration: 250 } }
-                        RowLayout { anchors.centerIn: parent; spacing: root.px(6)
-                            Text { text: root.isApplying ? "◌" : "✓"; color: root.selectedIdx<0 ? "#6a6a70" : root.accentFg; font.pixelSize: root.px(13); font.bold:true }
-                            Text { text: root.isApplying ? "Working…" : "Apply Full Theme"; color: root.selectedIdx<0 ? "#6a6a70" : root.accentFg; font.pixelSize: root.px(13); font.family: "Inter"; font.bold:true }
+                        height: root.px(32)
+                        width: applyRow.implicitWidth + root.px(28)
+                        radius: root.px(16)
+                        color: {
+                            if (root.selectedIdx < 0 || root.isApplying) return Qt.rgba(1, 1, 1, 0.10);
+                            return applyArea.containsMouse ? Qt.lighter(root.accentColor, 1.14) : root.accentColor;
                         }
+                        opacity: root.selectedIdx < 0 || root.isApplying ? 0.55 : 1.0
+                        Behavior on color { ColorAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+                        Row {
+                            id: applyRow
+                            anchors.centerIn: parent
+                            spacing: root.px(6)
+                            Text {
+                                text: root.isApplying ? "Applying…" : "Apply"
+                                font.family: root.fontFam
+                                font.pixelSize: root.px(12)
+                                font.weight: Font.DemiBold
+                                color: root.selectedIdx < 0 || root.isApplying ? "#a0a0a0" : root.accentFg
+                            }
+                        }
+
                         MouseArea {
-                            anchors.fill: parent; hoverEnabled:true; cursorShape: root.selectedIdx<0 ? Qt.ArrowCursor : Qt.PointingHandCursor; enabled: root.selectedIdx>=0 && !root.isApplying
-                            onClicked: applyTheme(root.selectedIdx)
+                            id: applyArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: root.selectedIdx >= 0 && !root.isApplying
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.applyTheme(root.selectedIdx)
                         }
                     }
                 }
